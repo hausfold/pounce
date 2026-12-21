@@ -32,6 +32,13 @@
 import Foundation
 
 enum ConfigWriter {
+    struct Outcome {
+        /// The file to write. Identical to what came in when `refused` is set.
+        let text: String
+        /// Why nothing changed, in a sentence for the user, or nil on success.
+        let refused: String?
+    }
+
     /// Set `section.key` to a JSON literal, or hand it back to its default.
     ///
     /// - Parameters:
@@ -48,13 +55,6 @@ enum ConfigWriter {
     ///     knows it (ConfigSpec does); nil leaves whatever value was there.
     /// - Returns: the new file text, and the reason it isn't new when the edit
     ///   couldn't be made safely.
-    struct Outcome {
-        /// The file to write. Identical to what came in when `refused` is set.
-        let text: String
-        /// Why nothing changed, in a sentence for the user, or nil on success.
-        let refused: String?
-    }
-
     static func apply(
         _ text: String, section: String?, key: String, json: String?, default defaultJSON: String? = nil
     ) -> Outcome {
@@ -130,12 +130,10 @@ enum ConfigWriter {
     /// The structural depth before each line, plus one final entry for after
     /// the last — counting braces and brackets in the part of the line that is
     /// real JSON, so the commented-out settings that make up most of this file
-    /// don't move it.
-    /// Per-line structural depth, plus whether each line STARTS inside a
-    /// `/* */` comment. The second half is what keeps `searchRange` and
-    /// `locate` from mistaking a commented-out section for a live one — the
-    /// leading `//` they used to look for isn't there on the middle lines of a
-    /// block comment.
+    /// don't move it — and whether each line STARTS inside a `/* */` comment,
+    /// which is what keeps `searchRange` and `locate` from mistaking a
+    /// commented-out section for a live one: a leading `//` isn't there on the
+    /// middle lines of a block comment.
     private static func scan(_ lines: [String]) -> (depths: [Int], inComment: [Bool]) {
         var depths: [Int] = []
         var inComment: [Bool] = []
