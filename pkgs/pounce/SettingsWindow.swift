@@ -49,8 +49,8 @@ final class PounceSettingsWindowController: NSObject, NSWindowDelegate {
     private var window: NSWindow?
     private let store = ConfigStore()
     /// What the policy was before we raised the window, so a process that was
-    /// already `.regular` (there is none today, but a future one is cheap to be
-    /// right about) isn't demoted to `.accessory` on close.
+    /// already `.regular` (`SettingsMode.runDirect`'s, which sets it before the
+    /// first `show()`) isn't demoted to `.accessory` on close.
     private var previousPolicy: NSApplication.ActivationPolicy?
 
     /// Show the window, building it the first time. Idempotent: a second call
@@ -182,8 +182,7 @@ enum PounceMainMenu {
         windowItem.submenu = windowMenu
         main.addItem(windowItem)
 
-        // The row above targets this explicitly; keep the object alive for as
-        // long as the menu is.
+        // Explicit target: see PounceMenuActions for why nil won't do.
         for item in appMenu.items where item.action == #selector(PounceMenuActions.reportBug(_:)) {
             item.target = PounceMenuActions.shared
         }
