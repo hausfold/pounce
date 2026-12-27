@@ -206,8 +206,8 @@ enum URLHandler {
         // One banner per `refusalQuiet`, however many links arrive. The log
         // keeps every one; the screen does not, because whatever is firing them
         // is not a person clicking — a page can open links in a loop, and each
-        // banner is a child process this daemon waits on for up to five seconds
-        // (Banner.swift). The first refusal is the one that says something
+        // banner is a child process a background thread waits on for up to five
+        // seconds (Banner.swift). The first refusal is the one that says something
         // anyway: they arrive in a burst and they arrive for the same reason.
         let now = Date()
         if let last = lastRefusal, now.timeIntervalSince(last) < refusalQuiet { return }
@@ -216,8 +216,7 @@ enum URLHandler {
                     source: bannerSource, symbol: "link.badge.plus")
     }
 
-    /// Main thread only, like everything else on this path (the Apple Event is
-    /// delivered there), so it needs no locking.
+    /// Main thread only (see `open`), so it needs no locking.
     private static var lastRefusal: Date?
     private static let refusalQuiet: TimeInterval = 10
 
@@ -246,9 +245,9 @@ enum URLHandler {
 
 // Launch Services delivers a link to the running daemon when there is one
 // (above). When there isn't, it launches Pounce.app for it, and the link waits
-// in THAT process's Apple Event queue — which AppLaunchMode's arms never used
-// to read: they summon or wait with no runloop turning, exit, and the link
-// dies with them. So those arms listen first.
+// in THAT process's Apple Event queue. AppLaunchMode's arms summon or wait with
+// no runloop turning and then exit, so a queue nobody reads dies with them;
+// those arms listen first.
 //
 // Listening means bringing NSApplication up and letting it finish launching:
 // the launch's own Apple Event (`kAEGetURL` for a link, `oapp` for a

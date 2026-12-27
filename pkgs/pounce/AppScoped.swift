@@ -22,14 +22,12 @@ import Carbon
 //               chosen by recognising what is on it rather than by remembering
 //               its name.
 //
-//               The walk used to focus each workspace as it stepped, with no
-//               HUD: the screen itself was the feedback. With a list to read,
-//               travelling is worse than useless — it strobes every page you
-//               pass through, and each visit is one the WM's own hook pushes
-//               onto the MRU file, so a three-step walk left the corridor
-//               ranked above where you came from (the classic alt-tab
-//               degeneration) and needed the file repaired on release. Landing
-//               only on the release makes both problems not exist.
+//               Stepping never focuses. With a list to read, travelling is
+//               worse than useless — it would strobe every page you pass
+//               through, and each visit is one the WM's own hook pushes onto
+//               the MRU file, so a three-step walk would rank the corridor
+//               above where you came from (the classic alt-tab degeneration).
+//               Landing only on the release makes both problems not exist.
 //
 // Recency for the walk comes from an MRU file the WM's own workspace-change
 // hook maintains (most recent first, one name per line). pounce deliberately
@@ -71,8 +69,8 @@ final class AppScopedKeys {
     private var walkPages: [String] = []
     private var walkIndex = 0
     // The page the walk began on — the focused window's page (the MRU file's
-    // head when that can't be read), when it is one of the candidates. Marked in the HUD, and the release skips focusing it
-    // (landing where you already are is a subprocess for nothing).
+    // head when that can't be read), when it is one of the candidates. Marked
+    // in the HUD; the release focuses it anyway (see endWalk).
     private var walkOrigin: String?
 
     // The HUD. Built lazily: a machine with only scoped hotkeys configured
@@ -203,9 +201,9 @@ final class AppScopedKeys {
             // The walk key: exact chord, or the chord + ⇧ for backwards. The
             // scope check gates the FIRST step only — once a walk is up it owns
             // the chord until the release, whatever happens to be frontmost.
-            // (It cannot change any more now that stepping doesn't focus, but a
-            // walk handing its own key back mid-gesture would wedge it, so the
-            // guard stays.)
+            // (Stepping never focuses, so frontmost cannot change mid-walk, but
+            // a walk handing its own key back mid-gesture would wedge it, so
+            // the guard stays.)
             if let pageKey, code == pageKey {
                 let backFlags = pageFlags.union(.maskShift)
                 let chordHeld = (held == pageFlags) || (held == backFlags)
@@ -257,7 +255,7 @@ final class AppScopedKeys {
     // One step of the walk; the first step also builds the session. False when
     // there is nothing to walk (no live pages) — the caller then passes the
     // chord through, so on a machine with no lanes ⌃⇥ keeps its old meaning all
-    // the way down (Ghostty forwards it to zellij's tab history).
+    // the way down (in Ghostty, the program in the window gets it).
     //
     // Stepping only ever moves the SELECTION. The focus happens once, on the
     // release (endWalk) — see the note at the top of the file.
@@ -324,9 +322,9 @@ final class AppScopedKeys {
             state.selection = walkIndex
 
             // One candidate and it is the page under us: the gesture has
-            // nowhere to go. The chord stays swallowed (it is still the walk's,
-            // and it did mean this before the HUD existed) but a one-row panel
-            // announcing a move that cannot happen is worse than silence.
+            // nowhere to go. The chord stays swallowed (it is still the walk's),
+            // but a one-row panel announcing a move that cannot happen is worse
+            // than silence.
             if ordered.count > 1 || !onIt {
                 let show = DispatchWorkItem { [weak self] in self?.showHUD() }
                 hudTimer = show

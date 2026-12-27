@@ -19,10 +19,11 @@ import Foundation
 //
 //   2. A live Spotlight index (NSMetadataQuery) of every app bundle the system
 //      knows, wherever it lives on disk. This is what makes pounce match
-//      Spotlight: an app dropped in an odd folder, a Setapp/`nix`-store copy, an
-//      installer that skips /Applications — all surface without hardcoding their
-//      location. The query stays live, so apps installed or removed while the
-//      daemon runs update the list within seconds, no restart needed.
+//      Spotlight: an app dropped in an odd folder, or by an installer that skips
+//      /Applications, surfaces without hardcoding its location. (A /nix/store
+//      path does not: spotlightAccepts drops it.) The query stays live, so
+//      apps installed or removed while the daemon runs update the list within
+//      seconds, no restart needed.
 //
 // apps() returns the union deduped by (symlink-resolved) path, filesystem entry
 // winning a clash so the launch path stays canonical. An empty/late Spotlight
@@ -43,12 +44,9 @@ final class AppScanner {
     // `key` is the symlink-resolved dedupe key, computed once here (off the
     // keystroke path) so the union in apps() does no filesystem I/O.
     private struct SpotApp { let name: String; let path: String; let bundleId: String; let added: Double; let key: String }
-    // A launchable filesystem app, helper-filtered at gather time and kept
-    // config-independent (no boost/demotion baked in, hide list not yet applied)
-    // so a single snapshot serves every apps() call — the recency boost, the
-    // demotion penalty, and the per-config hide filter are all recomputed at
-    // read time against the live clock and config. `key` is the symlink-resolved
-    // dedupe key, precomputed off the keystroke path (see SpotApp.key).
+    // A launchable filesystem app, helper-filtered at gather time. Like SpotApp it
+    // is config-independent (no boost, demotion or hide list baked in), so one
+    // snapshot serves every apps() call; `key` is precomputed the same way.
     private struct FSApp { let name: String; let path: String; let alias: String?; let bundleId: String; let ctime: Double; let key: String }
 
     private var cache: [String: Meta] = [:]           // path -> metadata (fs scan)
@@ -177,15 +175,11 @@ final class AppScanner {
               hiddenBundleIds: Set<String> = []) -> [PounceItem] {
         let now = Date().timeIntervalSince1970
 
-        // Read the cached snapshot; only the very first call (before warm() has
-        // populated it) pays the synchronous walk, so no ⌘Space blanks the list.
         lock.lock(); var snapshot = fsApps; lock.unlock()
         if snapshot == nil {
             rebuildFilesystem()
             lock.lock(); snapshot = fsApps; lock.unlock()
         }
-        // Each entry carries its precomputed (symlink-resolved) dedupe key, so the
-        // union below is pure in-memory work — no filesystem I/O on the keystroke.
         let fs: [(key: String, item: PounceItem)] = (snapshot ?? [])
             .filter { !hiddenBundleIds.contains($0.bundleId) }
             .map {
@@ -227,9 +221,7 @@ final class AppScanner {
 
         lock.lock(); var meta = cache; lock.unlock()
 
-        // Fold one .app bundle into the result, reusing cached Info.plist
-        // metadata when the bundle's ctime is unchanged (a steady-state walk
-        // only stats, never re-reads a plist). Shared by the Applications walk
+        // Fold one .app bundle into the result. Shared by the Applications walk
         // and the systemAppPaths pass below. Drops background/bridge helpers
         // (see isHelper) and bundle-internal ones (see nestedInBundle) — never a
         // launchable target; the per-config hide list is applied later, at apps()
@@ -274,8 +266,6 @@ final class AppScanner {
             }
         }
 
-        // Supplement the walk with the curated system apps (Finder et al.) that
-        // live outside searchDirs. Same metadata read + helper filter.
         for path in Self.systemAppPaths where fm.fileExists(atPath: path) {
             consider(URL(fileURLWithPath: path))
         }
@@ -288,8 +278,8 @@ final class AppScanner {
         // Display the Finder name (the .app folder name) — that's what the user
         // sees everywhere else in macOS and what they'll type. The Info.plist
         // bundle name (CFBundleDisplayName/CFBundleName) often diverges — Ableton
-        // ships "Ableton Live 11 Suite.app" as "Live", VS Code as "Code" — which
-        // used to hide those apps from a search for their real name. Keep it as a
+        // ships "Ableton Live 11 Suite.app" as "Live", VS Code as "Code", so
+        // matching on it alone misses a search for the real name. Keep it as a
         // matchable alias so both names find the app.
         let finderName = url.deletingPathExtension().lastPathComponent
         let bundleName: String? = {
